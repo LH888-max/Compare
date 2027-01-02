@@ -411,17 +411,9 @@ RegistryComparePage::RegistryComparePage(const QString& leftPath,
         }
     });
     auto* prevDiffAct = new QAction(i18n::tr("上一处差异 (F7)"), this);
-    connect(prevDiffAct, &QAction::triggered, this, [this]() {
-        if (auto* btn = pairedResults_->findChild<QPushButton*>(QStringLiteral("pairedPreviousDifference"))) {
-            if (btn->isEnabled()) btn->click();
-        }
-    });
+    connect(prevDiffAct, &QAction::triggered, pairedResults_, &PairedResultView::selectPreviousDifference);
     auto* nextDiffAct = new QAction(i18n::tr("下一处差异 (F8)"), this);
-    connect(nextDiffAct, &QAction::triggered, this, [this]() {
-        if (auto* btn = pairedResults_->findChild<QPushButton*>(QStringLiteral("pairedNextDifference"))) {
-            if (btn->isEnabled()) btn->click();
-        }
-    });
+    connect(nextDiffAct, &QAction::triggered, pairedResults_, &PairedResultView::selectNextDifference);
 
     workflowux::SessionShellCommands shellCommands;
     shellCommands.session = {{QString(), nullptr, startAction_}, {QString(), nullptr, cancelAction_}};
@@ -454,8 +446,14 @@ RegistryComparePage::RegistryComparePage(const QString& leftPath,
             if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()) recompare();
         });
     }
-    connect(ignoreCaseCheck_, &QCheckBox::toggled, this, &RegistryComparePage::notifyInputsChanged);
-    connect(ignoreWhitespaceCheck_, &QCheckBox::toggled, this, &RegistryComparePage::notifyInputsChanged);
+    connect(ignoreCaseCheck_, &QCheckBox::toggled, this, [this](bool) {
+        if (rulesDialog_ && rulesDialog_->isEditing()) return;
+        notifyInputsChanged();
+    });
+    connect(ignoreWhitespaceCheck_, &QCheckBox::toggled, this, [this](bool) {
+        if (rulesDialog_ && rulesDialog_->isEditing()) return;
+        notifyInputsChanged();
+    });
     connect(leftButton_, &QPushButton::clicked, this, &RegistryComparePage::browseLeft);
     connect(rightButton_, &QPushButton::clicked, this, &RegistryComparePage::browseRight);
     connect(leftLiveButton_, &QPushButton::clicked, this, [this]() { promptLiveKey(false); });
@@ -574,10 +572,6 @@ void RegistryComparePage::setDropStatus(const QString& message)
 
 std::optional<bool> RegistryComparePage::dropSide(const QPoint& globalPos) const
 {
-    if (treeView_ && treeView_->isVisible()
-        && treeView_->rect().contains(treeView_->mapFromGlobal(globalPos))) {
-        return std::nullopt;
-    }
     return workflowux::resolveDropSide(
         this, globalPos,
         {table_, leftEdit_, leftButton_},
@@ -663,6 +657,7 @@ void RegistryComparePage::clearResultBeforeCompare()
 {
     model_->refresh(nullptr, filterMode_);
     result_ = registrycompare::RegistryCompareResult();
+    rebuildTreeView();
 }
 
 void RegistryComparePage::cancelCompare()

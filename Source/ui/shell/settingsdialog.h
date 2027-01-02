@@ -26,6 +26,7 @@ class SettingsDialog : public QDialog {
 
 public:
     explicit SettingsDialog(QWidget* parent = 0);
+    ~SettingsDialog() override;
 
 signals:
     void languageRestartRequested();
@@ -49,6 +50,7 @@ private:
     bool previewPaletteDark() const;
     void refreshPaletteSwatches();
     void reloadFromPreferences();
+    void rollbackLivePreview(bool synchronousNotify);
     void openPalettePicker(int index);
     void ensureFontFamiliesLoaded();
     static const QVector<apptheme::DiffColorRole>& orderedDiffRoles();
@@ -59,6 +61,7 @@ private:
     apptheme::Mode initialThemeMode_ = apptheme::Mode::System;
     apptheme::AccentMode initialAccentMode_ = apptheme::AccentMode::Brand;
     bool livePreviewActive_ = false;
+    bool reloadingPreferences_ = false;
     QStackedWidget* pageStack_;
     QComboBox* themeCombo_;
     QComboBox* accentCombo_;

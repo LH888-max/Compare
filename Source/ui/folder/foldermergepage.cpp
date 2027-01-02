@@ -362,6 +362,10 @@ FolderMergePage::FolderMergePage(const QString& basePath,
     table_->setObjectName(QStringLiteral("folderMergeResults"));
     table_->setToolTip(i18n::tr("支持多选批量裁决；双击文本冲突行可直达三方文本合并，二进制文件将打开对比视图"));
     const auto openRowAction = [this](int row) {
+        if (isDirectoryRow(row)) {
+            toggleDirectoryRow(row);
+            return;
+        }
         const int entryIdx = entryIndexAtRow(row);
         if (entryIdx < 0 || entryIdx >= entries_.size()) return;
         const foldermerge::MergeEntry& e = entries_.at(entryIdx);
@@ -390,12 +394,15 @@ FolderMergePage::FolderMergePage(const QString& basePath,
         if (table_->selectionModel() && !table_->selectionModel()->isRowSelected(idx.row(), QModelIndex())) {
             table_->selectRow(idx.row());
         }
+        const bool isDir = isDirectoryRow(idx.row());
         const int entryIdx = entryIndexAtRow(idx.row());
-        const bool isBin = entryIdx >= 0 && entryIdx < entries_.size()
+        const bool isBin = !isDir && entryIdx >= 0 && entryIdx < entries_.size()
             && isBinaryMergeEntry(entries_.at(entryIdx));
         QMenu menu(table_);
-        menu.addAction(isBin ? i18n::tr("在对比视图中打开 (Enter)") : i18n::tr("在三方文本合并中打开 (Enter)"),
-                       this, [openRowAction, idx]() {
+        const QString primaryLabel = isDir
+            ? i18n::tr("展开 / 折叠目录 (Space)")
+            : (isBin ? i18n::tr("在对比视图中打开 (Enter)") : i18n::tr("在三方文本合并中打开 (Enter)"));
+        menu.addAction(primaryLabel, this, [openRowAction, idx]() {
             openRowAction(idx.row());
         });
         menu.addSeparator();
@@ -570,12 +577,22 @@ FolderMergePage::FolderMergePage(const QString& basePath,
 
     executeButton_->setEnabled(false);
     executeAction_->setEnabled(false);
-    for (QLineEdit* edit : {leftEdit_, baseEdit_, rightEdit_, outputEdit_, includeEdit_, excludeEdit_}) {
+    for (QLineEdit* edit : {leftEdit_, baseEdit_, rightEdit_, outputEdit_}) {
         connect(edit, &QLineEdit::textChanged, this, &FolderMergePage::notifyInputsChanged);
     }
-    connect(hiddenCheck_, &QCheckBox::toggled, this, &FolderMergePage::notifyInputsChanged);
+    for (QLineEdit* edit : {includeEdit_, excludeEdit_}) {
+        connect(edit, &QLineEdit::textChanged, this, [this]() {
+            if (rulesDialog_ && rulesDialog_->isEditing()) return;
+            notifyInputsChanged();
+        });
+    }
+    connect(hiddenCheck_, &QCheckBox::toggled, this, [this](bool) {
+        if (rulesDialog_ && rulesDialog_->isEditing()) return;
+        notifyInputsChanged();
+    });
     for (QLineEdit* edit : {includeEdit_, excludeEdit_}) {
         connect(edit, &QLineEdit::returnPressed, this, [this]() {
+            if (rulesDialog_ && rulesDialog_->isEditing()) return;
             if (!leftEdit_->text().trimmed().isEmpty()
                 && !baseEdit_->text().trimmed().isEmpty()
                 && !rightEdit_->text().trimmed().isEmpty()) {
@@ -609,14 +626,14 @@ FolderMergePage::FolderMergePage(const QString& basePath,
     }
     for (QLineEdit* edit : {includeEdit_, excludeEdit_}) {
         connect(edit, &QLineEdit::textChanged, this, [this]() {
-            if (restoring_ || entries_.isEmpty()) return;
+            if (restoring_ || entries_.isEmpty() || (rulesDialog_ && rulesDialog_->isEditing())) return;
             executeButton_->setEnabled(false);
             executeAction_->setEnabled(false);
             summaryLabel_->setText(i18n::tr("过滤规则已变更，请按回车或点击「分析三方差异」生效（当前裁决已保留）。"));
         });
     }
     connect(hiddenCheck_, &QCheckBox::toggled, this, [this](bool) {
-        if (restoring_ || entries_.isEmpty()) return;
+        if (restoring_ || entries_.isEmpty() || (rulesDialog_ && rulesDialog_->isEditing())) return;
         executeButton_->setEnabled(false);
         executeAction_->setEnabled(false);
         summaryLabel_->setText(i18n::tr("隐藏文件选项已变更，请重新分析三方差异（当前裁决已保留）。"));

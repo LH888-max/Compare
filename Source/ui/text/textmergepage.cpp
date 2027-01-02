@@ -580,21 +580,15 @@ TextMergePage::TextMergePage(const QString& basePath,
                           {QString(), nullptr, undoAlignAction_}, {QString(), nullptr, clearAlignAction_}};
     detailPanelAction_ = workflowux::registerOptionalPanel(
         this, detailContainer_, i18n::tr("行内字符对齐详情"),
-        QStringLiteral("textmerge/showDetailPanel"), false, nullptr, detailCloseBtn);
-    if (detailPanelAction_) {
-        connect(detailPanelAction_, &QAction::toggled, this, [this](bool vis) {
-            if (vis) updateMergeDetailBar();
-        });
-    }
+        QStringLiteral("textmerge/showDetailPanel"), false, nullptr, detailCloseBtn,
+        [this](bool vis) { if (vis) updateMergeDetailBar(); });
     conflictTableAction_ = workflowux::registerOptionalPanel(
         this, conflictTablePanel_, i18n::tr("冲突列表"),
         QStringLiteral("textmerge/showConflictTable"), false, nullptr, conflictCloseBtn);
     minimapAction_ = workflowux::registerOptionalPanel(
         this, outputMinimap_, i18n::tr("代码缩略图"),
-        QStringLiteral("textmerge/showMinimap"), false, minimapButton_);
-    if (minimapAction_) {
-        connect(minimapAction_, &QAction::toggled, this, [this](bool) { notifyInputsChanged(); });
-    }
+        QStringLiteral("textmerge/showMinimap"), false, minimapButton_, nullptr,
+        [this](bool) { notifyInputsChanged(); });
     auto* syncScrollAction = new QAction(i18n::tr("同步滚动"), this);
     syncScrollAction->setCheckable(true);
     syncScrollAction->setChecked(syncScrollCheck_->isChecked());

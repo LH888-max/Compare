@@ -180,7 +180,15 @@ void ArchiveComparePage::cancelCompare()
     if (!busy()) {
         return;
     }
-    taskHost_->requestCancel();
+    if (taskHost_ && taskHost_->isRunning()) {
+        taskHost_->requestCancel();
+    }
+    if (writeBusy_) {
+        if (auto* writeHost = findChild<comparetask::AsyncTaskHost*>(
+                QStringLiteral("archiveWriteTaskHost"), Qt::FindDirectChildrenOnly)) {
+            writeHost->requestCancel();
+        }
+    }
     cancelButton_->setEnabled(false);
     cancelAction_->setEnabled(false);
     statusLabel_->setText(i18n::tr("正在取消压缩包比较..."));

@@ -1,4 +1,5 @@
 #include "foldermergepage.h"
+#include "foldermergetablemodel.h"
 
 #include "apptheme_tokens.h"
 #include "asynctaskhost.h"
@@ -18,6 +19,7 @@
 #include <QBrush>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QCursor>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -33,6 +35,7 @@
 #include <QMessageBox>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QScrollBar>
 #include <QSet>
 #include <QShortcut>
 #include <QSizePolicy>
@@ -76,368 +79,50 @@ bool pathInside(const QString& path, const QString& root)
     return cleanPath.startsWith(prefix, Qt::CaseInsensitive);
 }
 
-QString formatMergeSize(qint64 bytes)
-{
-    return formatutils::formatBytes(bytes, formatutils::ByteUnitStyle::Short, -1);
-}
-
-QString formatMergeTime(qint64 modifiedMs)
-{
-    return formatutils::formatTimestampCached(modifiedMs);
-}
-
 } // namespace
-
-class FolderMergeTableModel final : public QAbstractTableModel {
-public:
-    struct DisplayRow {
-        bool isDir = false;
-        int depth = 0;
-        int entryIndex = -1;
-        QString dirPath;
-        QString label;
-        int childCount = 0;
-        int conflictCount = 0;
-    };
-
-    FolderMergeTableModel(const QVector<foldermerge::MergeEntry>* entries, QObject* parent)
-        : QAbstractTableModel(parent), entries_(entries)
-    {
-    }
-
-    void setStructured(bool on)
-    {
-        if (structured_ == on) return;
-        structured_ = on;
-        rebuildRows();
-    }
-
-    bool isStructured() const { return structured_; }
-
-    void setVisibleIndices(QVector<int> indices)
-    {
-        visibleIndices_ = std::move(indices);
-        rebuildRows();
-    }
-
-    bool isDirectoryRow(int row) const
-    {
-        return row >= 0 && row < rows_.size() && rows_.at(row).isDir;
-    }
-
-    bool toggleDirectory(int row)
-    {
-        if (!isDirectoryRow(row)) return false;
-        const QString key = rows_.at(row).dirPath;
-        if (collapsedDirs_.contains(key)) collapsedDirs_.remove(key);
-        else collapsedDirs_.insert(key);
-        rebuildRows();
-        return true;
-    }
-
-    void expandAll()
-    {
-        if (collapsedDirs_.isEmpty()) return;
-        collapsedDirs_.clear();
-        rebuildRows();
-    }
-
-    void collapseAll()
-    {
-        if (!structured_) return;
-        QSet<QString> dirs;
-        for (int idx : visibleIndices_) {
-            if (!entries_ || idx < 0 || idx >= entries_->size()) continue;
-            const QString norm = QDir::fromNativeSeparators(entries_->at(idx).relativePath);
-            int slash = norm.indexOf(QLatin1Char('/'));
-            while (slash > 0) {
-                dirs.insert(norm.left(slash));
-                slash = norm.indexOf(QLatin1Char('/'), slash + 1);
-            }
-        }
-        collapsedDirs_ = dirs;
-        rebuildRows();
-    }
-
-    QVector<int> entryIndicesForRow(int row) const
-    {
-        QVector<int> out;
-        if (row < 0 || row >= rows_.size() || !entries_) return out;
-        const DisplayRow& dr = rows_.at(row);
-        if (!dr.isDir) {
-            if (dr.entryIndex >= 0) out.append(dr.entryIndex);
-            return out;
-        }
-        const QString prefix = dr.dirPath + QLatin1Char('/');
-        for (int idx : visibleIndices_) {
-            if (idx < 0 || idx >= entries_->size()) continue;
-            const QString norm = QDir::fromNativeSeparators(entries_->at(idx).relativePath);
-            if (norm.startsWith(prefix, Qt::CaseInsensitive)) out.append(idx);
-        }
-        return out;
-    }
-
-    void notifyRowsChanged(const QList<int>& rows)
-    {
-        for (int row : rows) {
-            if (row >= 0 && row < rows_.size()) {
-                emit dataChanged(index(row, 0), index(row, 8));
-            }
-        }
-    }
-
-    int entryIndexAt(int row) const
-    {
-        return (row >= 0 && row < rows_.size() && !rows_.at(row).isDir) ? rows_.at(row).entryIndex : -1;
-    }
-
-    int rowCount(const QModelIndex& parent = QModelIndex()) const override
-    {
-        return parent.isValid() ? 0 : static_cast<int>(rows_.size());
-    }
-
-    int columnCount(const QModelIndex& parent = QModelIndex()) const override
-    {
-        return parent.isValid() ? 0 : 9;
-    }
-
-    QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const override
-    {
-        if (!index.isValid() || !entries_ || index.row() < 0 || index.row() >= rows_.size()) return {};
-        const DisplayRow& dr = rows_.at(index.row());
-        if (dr.isDir) {
-            if (role == Qt::UserRole) return -1;
-            if (role == Qt::UserRole + 1) return dr.conflictCount > 0;
-            if (role == Qt::FontRole && index.column() == 0) {
-                QFont f;
-                f.setBold(true);
-                return f;
-            }
-            if (role == Qt::BackgroundRole) {
-                const bool dark = apptheme::isAppDarkPalette();
-                const apptheme::Tokens tk = apptheme::tokens(dark);
-                return QBrush(apptheme::blendOver(
-                    QColor(tk.textPrimary.red(), tk.textPrimary.green(), tk.textPrimary.blue(), dark ? 18 : 10),
-                    tk.surface));
-            }
-            if (role == Qt::DisplayRole) {
-                if (index.column() == 0) {
-                    const QString indent(dr.depth * 2, QLatin1Char(' '));
-                    const QString arrow = collapsedDirs_.contains(dr.dirPath)
-                        ? QStringLiteral("▸ ") : QStringLiteral("▾ ");
-                    return indent + arrow + dr.label;
-                }
-                if (index.column() == 1) {
-                    return dr.conflictCount > 0
-                        ? i18n::tr("%1 项（%2 冲突）").arg(dr.childCount).arg(dr.conflictCount)
-                        : i18n::tr("%1 项").arg(dr.childCount);
-                }
-                return {};
-            }
-            if (role == Qt::ToolTipRole) return dr.dirPath;
-            return {};
-        }
-        const int entryIdx = dr.entryIndex;
-        if (entryIdx < 0 || entryIdx >= entries_->size()) return {};
-        const foldermerge::MergeEntry& entry = entries_->at(entryIdx);
-        if (role == Qt::UserRole) {
-            return entryIdx;
-        }
-        if (role == Qt::UserRole + 1) {
-            return entry.status != foldermerge::Equal || entry.choice == foldermerge::Unresolved;
-        }
-        if (role == PairedResultView::OverviewColorRole) {
-            const bool dark = apptheme::isAppDarkPalette();
-            const apptheme::Tokens tk = apptheme::tokens(dark);
-            if (entry.choice == foldermerge::Unresolved
-                || entry.status == foldermerge::Conflict
-                || entry.status == foldermerge::AddedConflict
-                || entry.status == foldermerge::DeleteConflict
-                || entry.status == foldermerge::ReadError) {
-                return tk.danger;
-            }
-            if (entry.status == foldermerge::Merged || entry.choice == foldermerge::UseMerged) {
-                return tk.success;
-            }
-            if (entry.status != foldermerge::Equal) {
-                return tk.accent;
-            }
-            return QVariant();
-        }
-        if (role == Qt::TextAlignmentRole) {
-            if (index.column() >= 3 && index.column() <= 5) {
-                return static_cast<int>(Qt::AlignRight | Qt::AlignVCenter);
-            }
-            return {};
-        }
-        if (role == Qt::BackgroundRole) {
-            const bool dark = apptheme::isAppDarkPalette();
-            const apptheme::Tokens tk = apptheme::tokens(dark);
-            const auto tintFor = [&](const QColor& c, int alpha) {
-                return apptheme::blendOver(QColor(c.red(), c.green(), c.blue(), alpha), tk.surface);
-            };
-            if (entry.choice == foldermerge::Unresolved
-                || entry.status == foldermerge::Conflict
-                || entry.status == foldermerge::AddedConflict
-                || entry.status == foldermerge::DeleteConflict
-                || entry.status == foldermerge::ReadError) {
-                return QBrush(tintFor(tk.danger, dark ? 64 : 36));
-            }
-            if (entry.status == foldermerge::Merged || entry.choice == foldermerge::UseMerged) {
-                return QBrush(tintFor(tk.success, dark ? 56 : 34));
-            }
-            if (entry.status != foldermerge::Equal) {
-                return QBrush(tintFor(tk.accent, dark ? 44 : 26));
-            }
-            return {};
-        }
-        if (role == Qt::ToolTipRole) {
-            return i18n::tr("%1\n左侧：%2（%3）\n基准：%4（%5）\n右侧：%6（%7）")
-                .arg(entry.relativePath,
-                     formatMergeSize(entry.leftSize), formatMergeTime(entry.leftModifiedMs),
-                     formatMergeSize(entry.baseSize), formatMergeTime(entry.baseModifiedMs),
-                     formatMergeSize(entry.rightSize), formatMergeTime(entry.rightModifiedMs));
-        }
-        if (role != Qt::DisplayRole) {
-            return {};
-        }
-        switch (index.column()) {
-        case 0:
-            if (structured_ && dr.depth > 0) {
-                return QString(dr.depth * 2, QLatin1Char(' ')) + dr.label;
-            }
-            return entry.relativePath;
-        case 1: return foldermerge::statusName(entry.status);
-        case 2: return foldermerge::choiceName(entry.choice);
-        case 3: return formatMergeSize(entry.leftSize);
-        case 4: return formatMergeSize(entry.baseSize);
-        case 5: return formatMergeSize(entry.rightSize);
-        case 6: return formatMergeTime(entry.leftModifiedMs);
-        case 7: return formatMergeTime(entry.baseModifiedMs);
-        case 8: return formatMergeTime(entry.rightModifiedMs);
-        default: return {};
-        }
-    }
-
-    QVariant headerData(int section, Qt::Orientation orientation, int role = Qt::DisplayRole) const override
-    {
-        if (orientation != Qt::Horizontal || role != Qt::DisplayRole) return {};
-        static const char* kHeaders[9] = {
-            i18n::trNoop("相对路径"), i18n::trNoop("三方状态"), i18n::trNoop("采用选择"),
-            i18n::trNoop("左侧大小"), i18n::trNoop("基准大小"), i18n::trNoop("右侧大小"),
-            i18n::trNoop("左侧修改时间"), i18n::trNoop("基准修改时间"), i18n::trNoop("右侧修改时间")
-        };
-        return (section >= 0 && section < 9) ? i18n::tr(kHeaders[section]) : QVariant();
-    }
-
-private:
-    static bool isEntryConflict(const foldermerge::MergeEntry& e)
-    {
-        return e.choice == foldermerge::Unresolved
-            || e.status == foldermerge::Conflict
-            || e.status == foldermerge::AddedConflict
-            || e.status == foldermerge::DeleteConflict
-            || e.status == foldermerge::ReadError;
-    }
-
-    void rebuildRows()
-    {
-        beginResetModel();
-        rows_.clear();
-        if (!entries_ || visibleIndices_.isEmpty()) {
-            endResetModel();
-            return;
-        }
-        if (!structured_) {
-            rows_.reserve(visibleIndices_.size());
-            for (int idx : visibleIndices_) {
-                if (idx < 0 || idx >= entries_->size()) continue;
-                rows_.append(DisplayRow{false, 0, idx, QString(), entries_->at(idx).relativePath, 0, 0});
-            }
-            endResetModel();
-            return;
-        }
-
-        // Build hierarchical directory tree preserving deterministic sorted order.
-        struct DirNode {
-            QString name;
-            QString fullPath;
-            std::map<QString, std::unique_ptr<DirNode>> children;
-            QVector<int> files;
-            int totalFiles = 0;
-            int conflictFiles = 0;
-        };
-        DirNode root;
-        for (int idx : visibleIndices_) {
-            if (idx < 0 || idx >= entries_->size()) continue;
-            const QString norm = QDir::fromNativeSeparators(entries_->at(idx).relativePath);
-            const QStringList parts = norm.split(QLatin1Char('/'), Qt::SkipEmptyParts);
-            DirNode* cur = &root;
-            QString acc;
-            const bool isConf = isEntryConflict(entries_->at(idx));
-            for (int i = 0; i + 1 < parts.size(); ++i) {
-                const QString& seg = parts.at(i);
-                acc = acc.isEmpty() ? seg : (acc + QLatin1Char('/') + seg);
-                auto& slot = cur->children[seg.toLower() + QLatin1Char('|') + seg];
-                if (!slot) {
-                    slot = std::make_unique<DirNode>();
-                    slot->name = seg;
-                    slot->fullPath = acc;
-                }
-                cur = slot.get();
-                ++cur->totalFiles;
-                if (isConf) ++cur->conflictFiles;
-            }
-            cur->files.append(idx);
-        }
-
-        std::function<void(const DirNode&, int)> emitNode = [&](const DirNode& node, int depth) {
-            for (const auto& kv : node.children) {
-                const DirNode& child = *kv.second;
-                rows_.append(DisplayRow{true, depth, -1, child.fullPath, child.name,
-                                        child.totalFiles, child.conflictFiles});
-                if (!collapsedDirs_.contains(child.fullPath)) {
-                    emitNode(child, depth + 1);
-                }
-            }
-            for (int idx : node.files) {
-                const QString norm = QDir::fromNativeSeparators(entries_->at(idx).relativePath);
-                const int slash = norm.lastIndexOf(QLatin1Char('/'));
-                const QString leaf = (slash >= 0) ? norm.mid(slash + 1) : norm;
-                rows_.append(DisplayRow{false, depth, idx, QString(), leaf, 0, 0});
-            }
-        };
-        emitNode(root, 0);
-        endResetModel();
-    }
-
-    const QVector<foldermerge::MergeEntry>* entries_ = nullptr;
-    QVector<int> visibleIndices_;
-    QVector<DisplayRow> rows_;
-    QSet<QString> collapsedDirs_;
-    bool structured_ = true;
-};
 
 void FolderMergePage::initTableModel()
 {
     tableModel_ = new FolderMergeTableModel(&entries_, this);
     table_->setModel(tableModel_);
     connect(table_, &QTableView::clicked, this, [this](const QModelIndex& idx) {
-        if (idx.isValid() && tableModel_ && tableModel_->isDirectoryRow(idx.row())) {
-            tableModel_->toggleDirectory(idx.row());
-            if (diffOverview_) diffOverview_->rebuildCache();
-            updateChoiceButtons();
+        if (!idx.isValid() || idx.column() != 0 || !tableModel_ || !tableModel_->isDirectoryRow(idx.row())) return;
+        const QPoint vpPos = table_->viewport()->mapFromGlobal(QCursor::pos());
+        const QRect cellRect = table_->visualRect(idx);
+        const int indentPx = table_->fontMetrics().horizontalAdvance(
+            QString(tableModel_->depthAt(idx.row()) * 2, QLatin1Char(' ')));
+        if (vpPos.x() >= cellRect.left() && vpPos.x() <= cellRect.left() + indentPx + 24) {
+            toggleDirectoryRow(idx.row());
         }
     });
     auto* spaceToggle = new QShortcut(QKeySequence(Qt::Key_Space), table_);
     spaceToggle->setContext(Qt::WidgetWithChildrenShortcut);
     connect(spaceToggle, &QShortcut::activated, this, [this]() {
         const QModelIndex cur = table_->currentIndex();
-        if (cur.isValid() && tableModel_ && tableModel_->toggleDirectory(cur.row())) {
-            if (diffOverview_) diffOverview_->rebuildCache();
-            updateChoiceButtons();
-        }
+        if (cur.isValid()) toggleDirectoryRow(cur.row());
     });
+}
+
+bool FolderMergePage::isDirectoryRow(int row) const
+{
+    return tableModel_ && tableModel_->isDirectoryRow(row);
+}
+
+bool FolderMergePage::toggleDirectoryRow(int row)
+{
+    if (!tableModel_ || !tableModel_->isDirectoryRow(row)) return false;
+    const QString dirKey = tableModel_->dirPathAt(row);
+    const int scrollVal = table_->verticalScrollBar() ? table_->verticalScrollBar()->value() : 0;
+    if (!tableModel_->toggleDirectory(row)) return false;
+    const int restoredRow = tableModel_->rowForDirPath(dirKey);
+    if (restoredRow >= 0) {
+        table_->selectRow(restoredRow);
+        table_->setCurrentIndex(tableModel_->index(restoredRow, 0));
+    }
+    if (table_->verticalScrollBar()) table_->verticalScrollBar()->setValue(scrollVal);
+    if (diffOverview_) diffOverview_->rebuildCache();
+    updateChoiceButtons();
+    return true;
 }
 
 void FolderMergePage::setDetailColumnsVisible(bool visible)
@@ -645,25 +330,46 @@ void FolderMergePage::choose(foldermerge::MergeChoice choice)
     }
     QList<int> entryList = targetEntries.values();
     std::sort(entryList.begin(), entryList.end());
+    const int anchorRow = table_->currentIndex().isValid() ? table_->currentIndex().row() : rows.first();
+    const int anchorEntryIdx = entryIndexAtRow(anchorRow);
+    const QString anchorDirPath = tableModel_ ? tableModel_->dirPathAt(anchorRow) : QString();
+    const int scrollVal = table_->verticalScrollBar() ? table_->verticalScrollBar()->value() : 0;
+
     QString error;
+    bool anyChanged = false;
+    bool failed = false;
     for (int entryIdx : entryList) {
         if (entryIdx < 0 || entryIdx >= entries_.size()) continue;
         if (!foldermerge::setChoice(&entries_, entryIdx, choice, &error)) {
-            QMessageBox::warning(this, i18n::tr("选择失败"), error);
-            return;
+            failed = true;
+            break;
         }
+        anyChanged = true;
         if (entries_.at(entryIdx).status == foldermerge::Merged && choice != foldermerge::UseMerged) {
             entries_[entryIdx].status = foldermerge::Conflict;
         }
     }
-    const int filterMode = filterCombo_ ? filterCombo_->currentData().toInt() : 0;
-    if (filterMode == 1 || !tableModel_ || tableModel_->isStructured()) {
-        rebuildTable();
-    } else {
-        tableModel_->notifyRowsChanged(rows);
-        if (diffOverview_) diffOverview_->rebuildCache();
+    if (anyChanged) {
+        const int filterMode = filterCombo_ ? filterCombo_->currentData().toInt() : 0;
+        if (filterMode == 1 || !tableModel_) {
+            rebuildTable();
+            if (tableModel_ && tableModel_->rowCount() > 0) {
+                int target = anchorEntryIdx >= 0 ? tableModel_->rowForEntryIndex(anchorEntryIdx)
+                    : (!anchorDirPath.isEmpty() ? tableModel_->rowForDirPath(anchorDirPath) : -1);
+                if (target < 0) target = qBound(0, anchorRow, tableModel_->rowCount() - 1);
+                table_->selectRow(target);
+                table_->setCurrentIndex(tableModel_->index(target, 0));
+            }
+            if (table_->verticalScrollBar()) table_->verticalScrollBar()->setValue(scrollVal);
+        } else {
+            tableModel_->refreshDirectoryCounts();
+            if (diffOverview_) diffOverview_->rebuildCache();
+        }
+        updateSummary();
     }
-    updateSummary();
+    if (failed) {
+        QMessageBox::warning(this, i18n::tr("选择失败"), error);
+    }
 }
 
 bool FolderMergePage::entryMatchesFilter(const foldermerge::MergeEntry& entry) const
@@ -908,26 +614,46 @@ void FolderMergePage::execute()
         });
 }
 
+namespace {
+
+printbus::PrintJob buildFolderMergePrintJob(
+    const QString& left, const QString& base, const QString& right,
+    const QVector<foldermerge::MergeEntry>& entries, bool includeCount)
+{
+    QVector<QStringList> rows;
+    rows.reserve(entries.size());
+    for (const auto& e : entries) {
+        rows.append(QStringList{e.relativePath, foldermerge::statusName(e.status), foldermerge::choiceName(e.choice)});
+    }
+    QVector<QPair<QString, QString>> meta = {
+        {i18n::tr("左侧文件夹"), left},
+        {i18n::tr("基准文件夹"), base},
+        {i18n::tr("右侧文件夹"), right}
+    };
+    if (includeCount) {
+        meta.append({i18n::tr("条目数"), QString::number(entries.size())});
+    }
+    printbus::PrintJob job;
+    job.title = i18n::tr("三方文件夹合并报告");
+    job.html = printbus::buildTableHtml(
+        job.title, meta,
+        {i18n::tr("相对路径"), i18n::tr("状态"), i18n::tr("裁决")},
+        rows);
+    job.suggestedPdfName = QStringLiteral("Compare_FolderMerge_Report.pdf");
+    return job;
+}
+
+} // namespace
+
 bool FolderMergePage::exportPdfReport(const QString& path, QString* error) const
 {
     if (!canPrint()) {
         if (error) *error = i18n::tr("当前没有可导出的文件夹合并分析结果。");
         return false;
     }
-    QVector<QStringList> rows;
-    for (const auto& e : entries_) {
-        rows.append(QStringList{e.relativePath, foldermerge::statusName(e.status), foldermerge::choiceName(e.choice)});
-    }
-    printbus::PrintJob job;
-    job.title = i18n::tr("三方文件夹合并报告");
-    job.html = printbus::buildTableHtml(
-        job.title,
-        {{i18n::tr("左侧文件夹"), leftEdit_->text()}, {i18n::tr("基准文件夹"), baseEdit_->text()},
-         {i18n::tr("右侧文件夹"), rightEdit_->text()}, {i18n::tr("条目数"), QString::number(entries_.size())}},
-        {i18n::tr("相对路径"), i18n::tr("状态"), i18n::tr("裁决")},
-        rows);
-    job.suggestedPdfName = QStringLiteral("Compare_FolderMerge_Report.pdf");
-    return printbus::exportPdf(job, path, error);
+    return printbus::exportPdf(
+        buildFolderMergePrintJob(leftEdit_->text(), baseEdit_->text(), rightEdit_->text(), entries_, true),
+        path, error);
 }
 
 void FolderMergePage::printPreview()
@@ -936,19 +662,8 @@ void FolderMergePage::printPreview()
         QMessageBox::information(this, i18n::tr("打印预览"), i18n::tr("请先分析三方文件夹合并。"));
         return;
     }
-    QVector<QStringList> rows;
-    for (const auto& e : entries_) {
-        rows.append(QStringList{e.relativePath, foldermerge::statusName(e.status), foldermerge::choiceName(e.choice)});
-    }
-    printbus::PrintJob job;
-    job.title = i18n::tr("三方文件夹合并报告");
-    job.html = printbus::buildTableHtml(
-        job.title,
-        {{i18n::tr("左侧文件夹"), leftEdit_->text()}, {i18n::tr("基准文件夹"), baseEdit_->text()},
-         {i18n::tr("右侧文件夹"), rightEdit_->text()}},
-        {i18n::tr("相对路径"), i18n::tr("状态"), i18n::tr("裁决")},
-        rows);
-    printbus::preview(this, job);
+    printbus::preview(
+        this, buildFolderMergePrintJob(leftEdit_->text(), baseEdit_->text(), rightEdit_->text(), entries_, false));
 }
 
 void FolderMergePage::promptExportPdf()
@@ -957,18 +672,6 @@ void FolderMergePage::promptExportPdf()
         QMessageBox::information(this, i18n::tr("导出 PDF"), i18n::tr("请先分析三方文件夹合并。"));
         return;
     }
-    QVector<QStringList> rows;
-    for (const auto& e : entries_) {
-        rows.append(QStringList{e.relativePath, foldermerge::statusName(e.status), foldermerge::choiceName(e.choice)});
-    }
-    printbus::PrintJob job;
-    job.title = i18n::tr("三方文件夹合并报告");
-    job.html = printbus::buildTableHtml(
-        job.title,
-        {{i18n::tr("左侧文件夹"), leftEdit_->text()}, {i18n::tr("基准文件夹"), baseEdit_->text()},
-         {i18n::tr("右侧文件夹"), rightEdit_->text()}},
-        {i18n::tr("相对路径"), i18n::tr("状态"), i18n::tr("裁决")},
-        rows);
-    job.suggestedPdfName = QStringLiteral("Compare_FolderMerge_Report.pdf");
-    printbus::promptExportPdf(this, job);
+    printbus::promptExportPdf(
+        this, buildFolderMergePrintJob(leftEdit_->text(), baseEdit_->text(), rightEdit_->text(), entries_, false));
 }

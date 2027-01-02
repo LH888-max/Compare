@@ -47,6 +47,7 @@ public:
     void selectFirstDifference();
     bool selectRow(int row);
     void setMenuHook(MenuHook hook);
+    void setBeforeNavigateHook(std::function<bool()> hook);
     void setCenterWidget(QWidget* widget);
     void setSplitRatio(int leftWeight, int rightWeight);
     void persistLayout(const QString& keyPrefix);
@@ -63,9 +64,11 @@ public:
 signals:
     void rowActivated(int row, int column);
 
-private slots:
+public slots:
     void selectPreviousDifference();
     void selectNextDifference();
+
+private slots:
     void updateNavigationLabel();
 
 private:
@@ -87,6 +90,7 @@ private:
     QWidget* overview_;
     QAbstractItemModel* model_;
     MenuHook menuHook_;
+    std::function<bool()> beforeNavigateHook_;
     QList<int> differenceRows_;
     int differenceRole_;
     int totalDifferenceCount_ = -1;

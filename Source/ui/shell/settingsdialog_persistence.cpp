@@ -11,6 +11,7 @@
 #include <QCheckBox>
 #include "applecolordialog.h"
 #include <QComboBox>
+#include <QCoreApplication>
 #include <QEvent>
 #include <QFontDatabase>
 #include <QHBoxLayout>
@@ -19,6 +20,7 @@
 #include <QLineEdit>
 #include <QMap>
 #include <QMessageBox>
+#include <QMetaObject>
 #include <QMouseEvent>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -312,8 +314,13 @@ void SettingsDialog::savePaletteAndShortcuts()
 
 void SettingsDialog::reloadFromPreferences()
 {
+    reloadingPreferences_ = true;
     if (themeCombo_) { const int idx = themeCombo_->findData(apptheme::modeKey(apptheme::currentMode())); themeCombo_->setCurrentIndex(idx >= 0 ? idx : 0); }
     if (accentCombo_) { const int idx = accentCombo_->findData(apptheme::accentModeKey(apptheme::currentAccentMode())); accentCombo_->setCurrentIndex(idx >= 0 ? idx : 0); }
+    initialThemeMode_ = apptheme::currentMode();
+    initialAccentMode_ = apptheme::currentAccentMode();
+    livePreviewActive_ = false;
+    reloadingPreferences_ = false;
     if (languageCombo_) { const int idx = languageCombo_->findData(settingsstore::readLanguage()); languageCombo_->setCurrentIndex(idx >= 0 ? idx : 1); }
     if (smoothScrollCheck_) smoothScrollCheck_->setChecked(apptheme::smoothScrolling());
     if (classicMenuCheck_) classicMenuCheck_->setChecked(apptheme::classicMenu());
@@ -396,16 +403,35 @@ void SettingsDialog::accept()
     }
 }
 
-void SettingsDialog::reject()
+SettingsDialog::~SettingsDialog()
 {
-    if (livePreviewActive_) {
-        livePreviewActive_ = false;
-        if (apptheme::currentMode() != initialThemeMode_
-            || apptheme::currentAccentMode() != initialAccentMode_) {
-            apptheme::setMode(initialThemeMode_);
-            apptheme::setAccentMode(initialAccentMode_);
+    rollbackLivePreview(false);
+}
+
+void SettingsDialog::rollbackLivePreview(bool synchronousNotify)
+{
+    if (!livePreviewActive_) {
+        return;
+    }
+    livePreviewActive_ = false;
+    if (apptheme::currentMode() != initialThemeMode_
+        || apptheme::currentAccentMode() != initialAccentMode_) {
+        apptheme::setMode(initialThemeMode_);
+        apptheme::setAccentMode(initialAccentMode_);
+        if (synchronousNotify) {
             PreferencesBus::instance().notifyThemeChanged();
+        } else if (!QCoreApplication::closingDown()) {
+            QMetaObject::invokeMethod(&PreferencesBus::instance(), []() {
+                if (!QCoreApplication::closingDown()) {
+                    PreferencesBus::instance().notifyThemeChanged();
+                }
+            }, Qt::QueuedConnection);
         }
     }
+}
+
+void SettingsDialog::reject()
+{
+    rollbackLivePreview(true);
     QDialog::reject();
 }

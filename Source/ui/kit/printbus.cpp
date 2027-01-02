@@ -278,7 +278,13 @@ void paintJob(const PrintJob& job, QPrinter* printer)
     doc.setDefaultFont(QFont(i18n::isEnglish() ? QStringLiteral("Segoe UI") : QStringLiteral("Microsoft YaHei UI"), 9));
     QString html = sanitizeHtmlForPrint(job.html);
     if (grayScale) {
-        html.prepend(QStringLiteral("<style>* { color: #222222 !important; border-color: #888888 !important; }</style>"));
+        const QString grayCss = QStringLiteral("<style>* { color: #222222 !important; border-color: #888888 !important; }</style>");
+        const int headClose = html.indexOf(QLatin1String("</head>"), 0, Qt::CaseInsensitive);
+        if (headClose >= 0) {
+            html.insert(headClose, grayCss);
+        } else {
+            html.prepend(grayCss);
+        }
     }
     doc.setHtml(html);
     doc.setPageSize(printer->pageRect(QPrinter::Point).size());
@@ -338,7 +344,13 @@ bool exportPdf(const PrintJob& job,
                 9));
             QString html = sanitizeHtmlForPrint(job.html);
             if (grayScale) {
-                html.prepend(QStringLiteral("<style>* { color: #222222 !important; border-color: #888888 !important; }</style>"));
+                const QString grayCss = QStringLiteral("<style>* { color: #222222 !important; border-color: #888888 !important; }</style>");
+                const int headClose = html.indexOf(QLatin1String("</head>"), 0, Qt::CaseInsensitive);
+                if (headClose >= 0) {
+                    html.insert(headClose, grayCss);
+                } else {
+                    html.prepend(grayCss);
+                }
             }
             doc.setHtml(html);
             const QSizeF pagePt = writer.pageLayout().paintRectPoints().size();
@@ -363,6 +375,7 @@ bool exportPdf(const PrintJob& job,
                         painter.translate(0.0, -static_cast<qreal>(p - 1) * pagePt.height());
                         const QRectF clipRect(0.0, static_cast<qreal>(p - 1) * pagePt.height(),
                                               bodyRect.width(), bodyRect.height());
+                        painter.setClipRect(clipRect);
                         QAbstractTextDocumentLayout::PaintContext ctx;
                         ctx.clip = clipRect;
                         doc.documentLayout()->draw(&painter, ctx);

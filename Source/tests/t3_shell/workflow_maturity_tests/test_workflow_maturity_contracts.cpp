@@ -7,6 +7,7 @@
 #include "crashdump.h"
 #include "emptystateoverlay.h"
 #include "iworkflowpage.h"
+#include "pairedresultview.h"
 #include "persistentalertstack.h"
 #include "responsivecommandbar.h"
 #include "segmentedgroup.h"
@@ -25,6 +26,7 @@
 #include <QAbstractItemView>
 #include <QAction>
 #include <QApplication>
+#include <QComboBox>
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
@@ -37,6 +39,7 @@
 #include <QShortcut>
 #include <QSlider>
 #include <QSplitter>
+#include <QStandardItemModel>
 #include <QTableView>
 #include <QTableWidget>
 #include <QToolButton>
@@ -354,8 +357,13 @@ void WorkflowMaturityContractsTests::allRegisteredWorkflowsMeetMaturityContracts
                      (ctx + "OptionalPanel toggle action missing from viewMenu").constData());
         }
 
-        // 9b. Batch 3 tree-view & restrained-column contracts
-        if (wfId == QLatin1String("folder_merge")) {
+        // 9b. Batch 3 tree-view, restrained-column & zero ghost pill contracts
+        if (wfId == QLatin1String("folder")) {
+            auto* filterBadge = page->findChild<QToolButton*>(QStringLiteral("folderActiveFilterBadge"));
+            QVERIFY2(filterBadge != nullptr, (ctx + "missing folderActiveFilterBadge").constData());
+            QVERIFY2(filterBadge->isHidden() && filterBadge->property("bfcCommandHidden").toBool(),
+                     (ctx + "folderActiveFilterBadge must stay hidden on default filter").constData());
+        } else if (wfId == QLatin1String("folder_merge")) {
             auto* mergeTable = page->findChild<QTableView*>(QStringLiteral("folderMergeResults"));
             QVERIFY2(mergeTable != nullptr, (ctx + "missing folderMergeResults table").constData());
             for (int c = 3; c <= 8; ++c) {
@@ -508,16 +516,24 @@ void WorkflowMaturityContractsTests::batch0UxKitPrimitivesAndMruContracts()
     host.show();
     QCoreApplication::processEvents();
 
-    // 1. OptionalPanel protocol: default hidden, bidirectional toggle + close + persistence
+    // 1. OptionalPanel protocol: default hidden, bidirectional toggle + close + persistence + unified onChanged
     auto* panel = new QWidget(&host);
     panel->setObjectName(QStringLiteral("testOptPanel"));
     auto* toggleBtn = new QToolButton(&host);
     auto* closeBtn = new QToolButton(&host);
     const QString optKey = QStringLiteral("tests/batch0/optPanelVisible");
     settingsstore::removeCachedKey(optKey, false);
+    int optChangedCalls = 0;
+    bool lastOptVis = false;
+    int optActionToggledCalls = 0;
     QAction* optAct = workflowux::registerOptionalPanel(
-        &host, panel, QStringLiteral("测试检视面板"), optKey, false, toggleBtn, closeBtn);
+        &host, panel, QStringLiteral("测试检视面板"), optKey, false, toggleBtn, closeBtn,
+        [&](bool vis) { ++optChangedCalls; lastOptVis = vis; });
     QVERIFY(optAct != nullptr);
+    QObject::connect(optAct, &QAction::toggled, &host, [&](bool vis) {
+        ++optActionToggledCalls;
+        QCOMPARE(panel->isVisible(), vis);
+    });
     QVERIFY(optAct->isCheckable());
     QVERIFY(!optAct->isChecked());
     QVERIFY(!panel->isVisible());
@@ -525,11 +541,23 @@ void WorkflowMaturityContractsTests::batch0UxKitPrimitivesAndMruContracts()
     optAct->setChecked(true);
     QVERIFY(panel->isVisible());
     QVERIFY(toggleBtn->isChecked());
+    QCOMPARE(optChangedCalls, 1);
+    QCOMPARE(optActionToggledCalls, 1);
+    QVERIFY(lastOptVis);
     QVERIFY(settingsstore::readCachedValue(optKey, false).toBool());
     closeBtn->click();
     QVERIFY(!panel->isVisible());
     QVERIFY(!optAct->isChecked());
     QVERIFY(!toggleBtn->isChecked());
+    QCOMPARE(optChangedCalls, 2);
+    QCOMPARE(optActionToggledCalls, 2);
+    QVERIFY(!lastOptVis);
+    toggleBtn->setChecked(true);
+    QVERIFY(panel->isVisible());
+    QVERIFY(optAct->isChecked());
+    QCOMPARE(optChangedCalls, 3);
+    QCOMPARE(optActionToggledCalls, 3);
+    QVERIFY(lastOptVis);
     settingsstore::removeCachedKey(optKey, false);
 
     // 2. Transactional SessionRulesDialog: Apply button, scope label, QRadioButton/QSlider rollback with 0 signals
@@ -650,12 +678,67 @@ void WorkflowMaturityContractsTests::batch0UxKitPrimitivesAndMruContracts()
     // 6. UX Guard #5: zero global vs page Ctrl+Shift+F shortcut conflict & SettingsDialog Batch 3 polish
     QVERIFY2(apptheme::customShortcut(QStringLiteral("folderMerge")) != QStringLiteral("Ctrl+Shift+F"),
              "folderMerge must not collide with folder Find in Files (Ctrl+Shift+F)");
-    SettingsDialog settingsDlg(&host);
-    auto* navSearch = settingsDlg.findChild<QLineEdit*>(QStringLiteral("settingsNavSearchEdit"));
-    auto* fmtTable = settingsDlg.findChild<QTableWidget*>(QStringLiteral("settingsFormatTable"));
-    QVERIFY2(navSearch != nullptr, "SettingsDialog must expose sidebar search input");
-    QVERIFY2(fmtTable != nullptr && fmtTable->columnCount() == 4,
-             "SettingsDialog format table must be simplified to 4 columns");
+    const apptheme::Mode savedThemeMode = apptheme::currentMode();
+    {
+        SettingsDialog settingsDlg(&host);
+        auto* navSearch = settingsDlg.findChild<QLineEdit*>(QStringLiteral("settingsNavSearchEdit"));
+        auto* fmtTable = settingsDlg.findChild<QTableWidget*>(QStringLiteral("settingsFormatTable"));
+        QVERIFY2(navSearch != nullptr, "SettingsDialog must expose sidebar search input");
+        QVERIFY2(fmtTable != nullptr && fmtTable->columnCount() == 4,
+                 "SettingsDialog format table must be simplified to 4 columns");
+        // Live theme preview must roll back even if SettingsDialog is destroyed without reject()
+        auto* themeCombo = settingsDlg.findChild<QComboBox*>(QStringLiteral("settingsThemeMode"));
+        QVERIFY(themeCombo != nullptr);
+        const int altIdx = themeCombo->findData(savedThemeMode == apptheme::Mode::Dark
+                                                    ? QStringLiteral("light")
+                                                    : QStringLiteral("dark"));
+        QVERIFY(altIdx >= 0);
+        themeCombo->setCurrentIndex(altIdx);
+        QVERIFY(apptheme::currentMode() != savedThemeMode);
+    }
+    QCoreApplication::processEvents();
+    QCOMPARE(apptheme::currentMode(), savedThemeMode);
+
+    // Also verify parent CompareWindow teardown with an open live-previewing SettingsDialog child does not UAF
+    {
+        CompareWindow parentWin;
+        QVERIFY(QMetaObject::invokeMethod(&parentWin, "showSettings", Qt::DirectConnection));
+        auto* childSettings = parentWin.findChild<SettingsDialog*>(QString(), Qt::FindDirectChildrenOnly);
+        QVERIFY(childSettings != nullptr);
+        // Second showSettings() must reuse the same open dialog instance
+        QVERIFY(QMetaObject::invokeMethod(&parentWin, "showSettings", Qt::DirectConnection));
+        QCOMPARE(parentWin.findChildren<SettingsDialog*>(QString(), Qt::FindDirectChildrenOnly).size(), 1);
+        auto* themeCombo = childSettings->findChild<QComboBox*>(QStringLiteral("settingsThemeMode"));
+        QVERIFY(themeCombo != nullptr);
+        const int altIdx = themeCombo->findData(savedThemeMode == apptheme::Mode::Dark
+                                                    ? QStringLiteral("light")
+                                                    : QStringLiteral("dark"));
+        QVERIFY(altIdx >= 0);
+        themeCombo->setCurrentIndex(altIdx);
+        QVERIFY(apptheme::currentMode() != savedThemeMode);
+    }
+    QCoreApplication::processEvents();
+    QCOMPARE(apptheme::currentMode(), savedThemeMode);
+
+    // 7. PairedResultView::setBeforeNavigateHook enables nav when all diff rows are collapsed
+    QStandardItemModel navModel(2, 1);
+    navModel.setData(navModel.index(0, 0), false, Qt::UserRole + 1);
+    navModel.setData(navModel.index(1, 0), false, Qt::UserRole + 1);
+    PairedResultView navView(&host);
+    navView.setModel(&navModel);
+    navView.setResultAvailable(true);
+    navView.setTotalDifferenceCount(1);
+    int hookCalls = 0;
+    navView.setBeforeNavigateHook([&]() {
+        ++hookCalls;
+        navModel.setData(navModel.index(1, 0), true, Qt::UserRole + 1);
+        return true;
+    });
+    QVERIFY(navView.nextButton()->isEnabled());
+    QVERIFY(navView.previousButton()->isEnabled());
+    navView.selectNextDifference();
+    QCOMPARE(hookCalls, 1);
+    QCOMPARE(navView.leftView()->currentIndex().row(), 1);
 }
 
 int main(int argc, char** argv)

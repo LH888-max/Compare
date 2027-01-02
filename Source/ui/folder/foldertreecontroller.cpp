@@ -4,6 +4,7 @@
 #include "foldersyncpanel.h"
 #include "folderwidgets.h"
 #include "pairedresultview.h"
+#include "responsivecommandbar.h"
 #include "toastwidget.h"
 #include "i18n.h"
 
@@ -536,10 +537,17 @@ void FolderTreeController::applyFilter(int)
     }
     if (ui_.activeFilterBadge && ui_.filterCombo) {
         const bool isAdv = curIdx >= 3 && curIdx < ui_.filterCombo->count();
+        ui_.activeFilterBadge->setProperty("bfcCommandHidden", !isAdv);
         ui_.activeFilterBadge->setVisible(isAdv);
         if (isAdv) {
             ui_.activeFilterBadge->setText(ui_.filterCombo->itemText(curIdx) + QStringLiteral(" ×"));
             ui_.activeFilterBadge->setChecked(true);
+        }
+        for (QWidget* p = ui_.activeFilterBadge->parentWidget(); p; p = p->parentWidget()) {
+            if (auto* bar = qobject_cast<ResponsiveCommandBar*>(p)) {
+                bar->refreshLayout();
+                break;
+            }
         }
     }
     if (!entries_.isEmpty() && ui_.statusLabel) {

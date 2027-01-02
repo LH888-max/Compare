@@ -335,17 +335,9 @@ ExecutableComparePage::ExecutableComparePage(const QString& leftPath,
         pairedResults_->refreshNavigation();
     });
 
-    auto ensureCollapsedDiffsExpanded = [this]() {
-        if (model_->expandGroupsWithDifferences()) {
-            pairedResults_->refreshNavigation();
-        }
-    };
-    if (auto* prevBtn = pairedResults_->findChild<QPushButton*>(QStringLiteral("pairedPreviousDifference"))) {
-        connect(prevBtn, &QPushButton::pressed, this, ensureCollapsedDiffsExpanded);
-    }
-    if (auto* nextBtn = pairedResults_->findChild<QPushButton*>(QStringLiteral("pairedNextDifference"))) {
-        connect(nextBtn, &QPushButton::pressed, this, ensureCollapsedDiffsExpanded);
-    }
+    pairedResults_->setBeforeNavigateHook([this]() {
+        return model_->expandGroupsWithDifferences();
+    });
 
     workflowux::SessionShellCommands shellCommands;
     shellCommands.session = {{QString(), nullptr, startAction_},

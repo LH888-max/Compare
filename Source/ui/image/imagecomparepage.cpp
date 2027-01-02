@@ -572,26 +572,23 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
                  {QString(), nullptr, copyAct(i18n::trNoop("复制左侧图像到剪贴板"), false, i18n::trNoop("已复制左侧图像到剪贴板。"))},
                  {QString(), nullptr, copyAct(i18n::trNoop("复制右侧图像到剪贴板"), true, i18n::trNoop("已复制右侧图像到剪贴板。"))},
                  {QString(), nullptr, copyDiffAct}};
+    auto refreshOnPanelChange = [this](bool) {
+        QTimer::singleShot(0, this, [this]() {
+            if (viewport_ && viewport_->fitToWindow()) viewport_->refreshPreviews();
+        });
+    };
     QAction* leftSidebarAct = workflowux::registerOptionalPanel(
         this, wb.leftControlsPanel, i18n::tr("实时控制侧栏"),
         QStringLiteral("image/showLeftControlPanel"), false,
-        wb.leftSidebarToggle, wb.collapseLeftButton);
+        wb.leftSidebarToggle, wb.collapseLeftButton, refreshOnPanelChange);
     QAction* rightSidebarAct = workflowux::registerOptionalPanel(
         this, wb.rightInspectorPanel, i18n::tr("差异摘要与区域侧栏"),
         QStringLiteral("image/showRightRegionPanel"), false,
-        wb.rightSidebarToggle, wb.collapseRightButton);
+        wb.rightSidebarToggle, wb.collapseRightButton, refreshOnPanelChange);
     QAction* metaPanelAct = workflowux::registerOptionalPanel(
         this, metadataPanel_, i18n::tr("元数据与 EXIF 对照"),
         QStringLiteral("image/showMetadataPanel"), false,
-        metadataToggleButton_);
-    for (QAction* panelAct : {leftSidebarAct, rightSidebarAct, metaPanelAct}) {
-        if (!panelAct) continue;
-        connect(panelAct, &QAction::toggled, this, [this](bool) {
-            QTimer::singleShot(0, this, [this]() {
-                if (viewport_ && viewport_->fitToWindow()) viewport_->refreshPreviews();
-            });
-        });
-    }
+        metadataToggleButton_, nullptr, refreshOnPanelChange);
     cmds.search = {{QString(), nullptr, btnAct(i18n::tr("上一处"), previousRegionButton_)}, {QString(), nullptr, btnAct(i18n::tr("下一处"), nextRegionButton_)}};
     cmds.view = {{QString(), nullptr, btnAct(i18n::tr("放大"), zoomInButton_)}, {QString(), nullptr, btnAct(i18n::tr("缩小"), zoomOutButton_)},
                  {QString(), nullptr, btnAct(i18n::tr("适合窗口"), fitButton_)},

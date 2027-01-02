@@ -28,6 +28,8 @@
 #include <QToolTip>
 #include <QUrl>
 
+#include <memory>
+
 namespace workflowux {
 
 namespace {
@@ -317,7 +319,8 @@ QAction* registerOptionalPanel(QWidget* owner,
                                const QString& settingsKey,
                                bool defaultVisible,
                                QAbstractButton* toggleButton,
-                               QAbstractButton* closeButton)
+                               QAbstractButton* closeButton,
+                               std::function<void(bool)> onChanged)
 {
     if (!owner || !panel) {
         return nullptr;
@@ -349,14 +352,15 @@ QAction* registerOptionalPanel(QWidget* owner,
     QPointer<QWidget> panelPtr(panel);
     QPointer<QAction> actionPtr(action);
     QPointer<QAbstractButton> togglePtr(toggleButton);
+    auto inApply = std::make_shared<bool>(false);
 
-    auto applyVisible = [panelPtr, actionPtr, togglePtr, key](bool visible) {
+    auto applyVisible = [panelPtr, actionPtr, togglePtr, key, onChanged = std::move(onChanged), inApply](bool visible) {
+        if (*inApply) {
+            return;
+        }
+        *inApply = true;
         if (panelPtr) {
             panelPtr->setVisible(visible);
-        }
-        if (actionPtr && actionPtr->isChecked() != visible) {
-            const QSignalBlocker b(actionPtr);
-            actionPtr->setChecked(visible);
         }
         if (togglePtr && togglePtr->isChecked() != visible) {
             const QSignalBlocker b(togglePtr);
@@ -364,6 +368,13 @@ QAction* registerOptionalPanel(QWidget* owner,
         }
         if (!key.isEmpty()) {
             settingsstore::writeCachedValue(key, visible, false);
+        }
+        if (actionPtr && actionPtr->isChecked() != visible) {
+            actionPtr->setChecked(visible);
+        }
+        *inApply = false;
+        if (onChanged) {
+            onChanged(visible);
         }
     };
 

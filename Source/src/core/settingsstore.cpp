@@ -654,7 +654,8 @@ QString autoSessionDedupKey(const AutoSessionRecord& rec)
     const QString wf = rec.workflowId.trimmed().toLower();
     const QString title = rec.title.trimmed();
     QStringList pathHints;
-    for (const QString& key : rec.state.keys()) {
+    const QStringList keys = rec.state.keys();
+    for (const QString& key : keys) {
         if (key.contains(QStringLiteral("Path"), Qt::CaseInsensitive)
             || key.contains(QStringLiteral("File"), Qt::CaseInsensitive)
             || key.contains(QStringLiteral("Dir"), Qt::CaseInsensitive)) {

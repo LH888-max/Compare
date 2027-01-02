@@ -263,6 +263,7 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
     ui_->activeFilterBadge->setCheckable(true);
     ui_->activeFilterBadge->setChecked(true);
     ui_->activeFilterBadge->setProperty("filterPill", true);
+    ui_->activeFilterBadge->setProperty("bfcCommandHidden", true);
     ui_->activeFilterBadge->setToolTip(i18n::tr("当前已启用视图高级过滤，点击恢复显示全部"));
     ui_->activeFilterBadge->setVisible(false);
     connect(ui_->activeFilterBadge, &QToolButton::clicked, this, [this]() {
@@ -438,9 +439,13 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
     ac.alignmentOverridesEmpty = [this]() { return session_->alignmentOverrides().isEmpty(); };
     actions_->attachContext(ac);
 
-    for (auto* edit : {ui_->leftEdit, ui_->rightEdit, ui_->includeEdit, ui_->excludeEdit, ui_->rulesIgnoreRegexEdit})
+    for (auto* edit : {ui_->leftEdit, ui_->rightEdit})
         connect(edit, &QLineEdit::textChanged, this, &FolderComparePage::inputsChanged);
     for (auto* edit : {ui_->includeEdit, ui_->excludeEdit, ui_->rulesIgnoreRegexEdit}) {
+        connect(edit, &QLineEdit::textChanged, this, [this]() {
+            if (ui_->rulesDialog && ui_->rulesDialog->isEditing()) return;
+            emit inputsChanged();
+        });
         connect(edit, &QLineEdit::returnPressed, this, [this]() {
             if (ui_->rulesDialog && ui_->rulesDialog->isEditing()) return;
             if (!busy() && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) reapplyFiltersFromCache();
@@ -452,8 +457,8 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
                       ui_->rulesStructuredCheck, ui_->expandArchivesCheck, ui_->compareAttributesCheck,
                       ui_->compareSymlinksCheck, ui_->compareFileVersionsCheck}) {
         connect(box, &QCheckBox::toggled, this, [this](bool) {
-            emit inputsChanged();
             if (ui_->rulesDialog && ui_->rulesDialog->isEditing()) return;
+            emit inputsChanged();
             if (!busy() && !tree_->entries().isEmpty()
                 && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) {
                 reapplyFiltersFromCache();

@@ -160,7 +160,7 @@ void RegistryComparePage::copyCurrentSelection(bool keyOnly)
     }
     if (keyCol.isEmpty()) return;
     if (QClipboard* cb = QApplication::clipboard()) {
-        if (keyOnly) {
+        if (keyOnly || (leftVal.isEmpty() && rightVal.isEmpty())) {
             cb->setText(keyCol);
             ToastWidget::showToast(this, i18n::tr("已复制注册表键路径到剪贴板"));
         } else {

@@ -674,6 +674,11 @@ bool PairedResultView::selectRow(int row)
 }
 
 void PairedResultView::setMenuHook(MenuHook hook) { menuHook_ = std::move(hook); }
+void PairedResultView::setBeforeNavigateHook(std::function<bool()> hook)
+{
+    beforeNavigateHook_ = std::move(hook);
+    updateNavigationLabel();
+}
 void PairedResultView::setCenterWidget(QWidget* widget)
 {
     if (centerWidget_ == widget || !splitter_) return;
@@ -777,6 +782,11 @@ const QList<int>& PairedResultView::differenceRows() const
 
 void PairedResultView::selectDifference(int direction)
 {
+    if (beforeNavigateHook_ && beforeNavigateHook_()) {
+        rebuildDifferenceRows();
+        static_cast<RowDifferenceOverview*>(overview_)->rebuildCache();
+        updateNavigationLabel();
+    }
     const QList<int>& rows = differenceRows();
     if (rows.isEmpty()) {
         return;
@@ -806,9 +816,16 @@ void PairedResultView::selectDifference(int direction)
 void PairedResultView::updateNavigationLabel()
 {
     const QList<int>& rows = differenceRows();
-    previousButton_->setEnabled(!rows.isEmpty());
-    nextButton_->setEnabled(!rows.isEmpty());
+    const bool hasHiddenDiffs = rows.isEmpty() && beforeNavigateHook_ && totalDifferenceCount_ > 0;
+    previousButton_->setEnabled(!rows.isEmpty() || hasHiddenDiffs);
+    nextButton_->setEnabled(!rows.isEmpty() || hasHiddenDiffs);
     if (rows.isEmpty()) {
+        if (hasHiddenDiffs) {
+            navigationLabel_->setText(i18n::tr("共 %1 处差异%2")
+                                          .arg(totalDifferenceCount_)
+                                          .arg(QString()));
+            return;
+        }
         navigationLabel_->setText(resultAvailable_
                                       ? i18n::tr("没有差异")
                                       : i18n::tr("尚未开始比较"));

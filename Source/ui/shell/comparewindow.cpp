@@ -199,6 +199,10 @@ bool CompareWindow::tryRestoreRecoveryWorkspace(QString* error)
 
 CompareWindow::~CompareWindow()
 {
+    disconnect(&PreferencesBus::instance(), nullptr, this, nullptr);
+    if (QGuiApplication::styleHints()) {
+        disconnect(QGuiApplication::styleHints(), nullptr, this, nullptr);
+    }
     qApp->removeEventFilter(this);
     if (fileWatchService_) {
         fileWatchService_->clear();

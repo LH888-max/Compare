@@ -167,7 +167,8 @@ QAction* registerOptionalPanel(QWidget* owner,
                                const QString& settingsKey,
                                bool defaultVisible = false,
                                QAbstractButton* toggleButton = nullptr,
-                               QAbstractButton* closeButton = nullptr);
+                               QAbstractButton* closeButton = nullptr,
+                               std::function<void(bool)> onChanged = {});
 
 // Dynamic Reload <-> Cancel single toolbar slot: hides idle Cancel, flips to Cancel after delayMs while busy.
 void bindReloadCancelSlot(QAbstractButton* reloadButton,

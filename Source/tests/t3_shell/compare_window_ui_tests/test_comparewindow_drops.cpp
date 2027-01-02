@@ -1746,8 +1746,8 @@ void WindowTests::readonlyLifecycle()
     auto* regTree = regPage->findChild<QWidget*>(QStringLiteral("registryTreeView"));
     auto* regStatus = regPage->findChild<QLabel*>(QStringLiteral("registryStatus"));
     QVERIFY(regTree && regStatus);
-    QVERIFY(sendDrop(regTree, {regA}));
-    QVERIFY(sendDrop(regTree, {regB}));
+    QVERIFY(sendDrop(regTree, {regA}, QPoint(qMax(12, regTree->width() / 4), qMax(12, regTree->height() / 2))));
+    QVERIFY(sendDrop(regTree, {regB}, QPoint(qMax(24, (regTree->width() * 3) / 4), qMax(12, regTree->height() / 2))));
     QTRY_VERIFY_WITH_TIMEOUT(!regPage->busy() && regStatus->text().contains(QStringLiteral("注册表比较完成")), 5000);
     QVERIFY(sendDrop(regTree, {dir.path()}));
     QVERIFY2(regStatus->text().contains(QStringLiteral("注册表导出文件")), qPrintable(regStatus->text()));

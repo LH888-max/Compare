@@ -308,7 +308,11 @@ void TableComparePage::wireSignals()
     connect(ui_.columnsButton, &QToolButton::clicked, this, [this]() {
         showColumnsMenu(ui_.columnsButton->mapToGlobal(QPoint(0, ui_.columnsButton->height())), false, -1);
     });
-    connect(ui_.detailButton, &QToolButton::toggled, this, [this](bool) { updateCellDetail(); });
+    if (ui_.detailPanelAction) {
+        connect(ui_.detailPanelAction, &QAction::toggled, this, [this](bool) { updateCellDetail(); });
+    } else if (ui_.detailButton) {
+        connect(ui_.detailButton, &QToolButton::toggled, this, [this](bool) { updateCellDetail(); });
+    }
     connect(ui_.table->selectionModel(), &QItemSelectionModel::currentRowChanged, this, [this](const QModelIndex& cur, const QModelIndex&) {
         if (!gridMode_ && !syncingViewRow_ && cur.isValid()) {
             if (const auto* diff = model_->differenceAtRow(cur.row())) {

@@ -212,6 +212,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     connect(themeCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, [this, syncThemeSeg](int) {
         syncThemeSeg();
+        if (reloadingPreferences_) return;
         livePreviewActive_ = true;
         apptheme::setMode(apptheme::parseMode(themeCombo_->currentData().toString()));
         PreferencesBus::instance().notifyThemeChanged();
@@ -258,6 +259,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     connect(accentCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, [this, syncAccentSeg](int) {
         syncAccentSeg();
+        if (reloadingPreferences_) return;
         livePreviewActive_ = true;
         apptheme::setAccentMode(apptheme::parseAccentMode(accentCombo_->currentData().toString()));
         PreferencesBus::instance().notifyThemeChanged();

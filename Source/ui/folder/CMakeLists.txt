@@ -45,6 +45,8 @@ add_library(bfc_ui_folder STATIC
     foldermergepage.cpp
     foldermergepage.h
     foldermergepage_workflow.cpp
+    foldermergetablemodel.cpp
+    foldermergetablemodel.h
 )
 target_include_directories(bfc_ui_folder PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(bfc_ui_folder PRIVATE /utf-8 /W4 /we4062 /we4267 /we4834)

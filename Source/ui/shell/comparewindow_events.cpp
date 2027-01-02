@@ -484,6 +484,12 @@ void CompareWindow::clearStatus()
 
 void CompareWindow::showSettings()
 {
+    if (auto* existing = findChild<SettingsDialog*>(QString(), Qt::FindDirectChildrenOnly)) {
+        existing->show();
+        existing->raise();
+        existing->activateWindow();
+        return;
+    }
     auto* dialog = new SettingsDialog(this);
     connect(dialog, &QDialog::accepted, this, [this]() { showStatus(i18n::tr("设置已保存并应用到所有窗口。"), 8000); });
     connect(dialog, &SettingsDialog::languageRestartRequested,

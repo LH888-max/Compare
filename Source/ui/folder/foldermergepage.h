@@ -161,6 +161,8 @@ private:
     void collapseAllDirectories();
     void jumpConflict(int dir);
     int entryIndexAtRow(int row) const;
+    bool isDirectoryRow(int row) const;
+    bool toggleDirectoryRow(int row);
     void initTableModel();
 
     QLineEdit* leftEdit_;
